@@ -1,0 +1,47 @@
+# Frozen Seed-42 Pilot Configuration for AURA-TTA (IEEE TPAMI)
+# Fixed once on a disjoint synthetic CIFAR-100-C pilot (seed 42, N=2000)
+# and reused with ZERO downstream retuning across all benchmarks and backbones.
+
+pilot_origin:
+  dataset: cifar100_c_synthetic_pilot
+  seed: 42
+  num_samples: 2000
+
+aura_tta:
+  # Structurally / theoretically constrained constants
+  n_views: 2
+  buffer_size: 128            # W = 128 FIFO buffer
+  sinkhorn_iters: 10          # L = 10 > L_pred <= 9.1 (Theorem 1)
+  proto_momentum: 0.92        # Visual prototype EMA momentum
+  soft_ema_mom: 0.85          # Internal conflict-gate EMA momentum
+  ood_mass_weight: 0.45       # w_m for open-set ID score S_id
+  vis_scale_ratio: 0.55
+
+  # Core design parameters (frozen from seed-42 pilot)
+  rc_eta_a: 0.30              # Single-parameter RC-UOT reference coupling
+  rc_omega_min: 1.00          # Uniform row penalty (single-parameter default)
+  gamma_max: 0.55             # Mass-gated anchor shrinkage cap (Proposition 2)
+  use_calibrated_aux_js: true
+  aux_js_scale: 0.75          # Temperature-calibrated cross-modal JS scale
+
+  # Standard Dirichlet evidence & Sinkhorn-UOT constants
+  kappa_evid: 12.0
+  lambda_u: 1.5
+  lambda_d: 2.0
+  lambda_view: 3.0
+  uot_eps: 0.04
+  tau_ood: 0.14
+  tau_prior: 0.80
+  use_adaptive_tau_cap: true
+
+  # Deployment mode & module flags
+  enable_soft_gate: true      # Default Gated (Do-No-Harm clean bypass)
+  soft_djs_low: 0.25
+  soft_djs_span: 0.12
+  soft_ent_low: 0.48
+  soft_ent_span: 0.12
+  enable_prior: false         # Prior-Off default (lambda_pi = 0)
+  enable_rc_uot: true
+  enable_evid: true
+  enable_uot: true
+  enable_shrink: true
