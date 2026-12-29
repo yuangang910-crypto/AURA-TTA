@@ -1,0 +1,45 @@
+# AURA-TTA Frozen Default Configuration (Paper Table 2)
+# Calibrated once on CIFAR-100-C pilot stream (seed 42) and transferred unchanged across all suites & backbones.
+
+mode: default
+
+routing:
+  beta_rbf: 4.5          # Visual cone RBF sharpness
+  c_vis: 0.15            # Visual prototype logit weight
+  c_T: 0.55              # Visual logit inverse-temperature scale
+  alpha_min_vis: 0.05    # Visual reliability floor
+  alpha_min_aux: 0.05    # Auxiliary text reliability floor
+  kappa_evid: 12.0       # Dirichlet evidence scale
+  lambda_U: 1.5          # Uncertainty decay weight
+  lambda_d: 2.0          # JS divergence decay weight
+  lambda_js: 0.75        # Adaptive JS cap
+  w_js_min: 0.30         # Blur-regime JS floor
+
+kl_uot:
+  window_size: 128       # FIFO buffer W
+  batch_size: 32         # Streaming batch size B
+  sinkhorn_steps: 10     # Log-Sinkhorn iterations L
+  epsilon: 0.04          # Entropic regularization
+  eta_a: 0.30            # Reliability-weighted source marginal coupling
+  c_buf: 0.25            # Prototype cost bonus weight
+  tau_ood: 0.14          # Base OOD marginal penalty cap
+  c_ood: 0.35            # Adaptive quantile spread scale
+  tau_prior: 0.20        # Column prior penalty
+  rho_p: 0.92            # Visual EMA momentum
+  omega_act: 0.15        # Class prototype activation floor
+
+shrinkage:
+  gamma_max: 0.55        # Maximum anchor-shrinkage step
+  w_m: 1.0               # Row-mass open-set score weight
+
+conflict_gate:
+  rho_g: 0.85            # Gate EMA smoothing
+  theta_js: 0.25         # Shift onset (calibrated JS)
+  delta_js: 0.12         # Shift ramp width (JS)
+  theta_H: 0.48          # Shift onset (normalized anchor entropy)
+  delta_H: 0.12          # Shift ramp width (entropy)
+  theta_H_aux: 0.42      # Auxiliary abstention onset (crisp vision)
+  delta_H_aux: 0.08      # Auxiliary abstention ramp width (entropy)
+  theta_js_aux: 0.42     # Auxiliary abstention onset (JS conflict)
+  delta_js_aux: 0.05     # Auxiliary abstention ramp width (JS)
+  symmetric_switch: false # Set true ONLY for verified clean text-dominant streams (opt-in)

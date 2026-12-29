@@ -1,32 +1,64 @@
-# AURA-TTA: Reliability-Coupled Closed-Loop Test-Time Adaptation for Open-World Multimodal Streams
+# AURA-TTA: Decoupled Evidential Routing and Mass-Gated Adaptation for Open-World Multimodal Streams
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-green.svg)](https://www.python.org/)
-[![PyTorch 2.0+](https://img.shields.io/badge/PyTorch-2.0%2B-orange.svg)](https://pytorch.org/)
+[![IEEE TPAMI](https://img.shields.io/badge/IEEE-TPAMI%20Submission-00629B.svg)](https://github.com/yuangang910-crypto/AURA-TTA)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
+[![PyTorch 2.x](https://img.shields.io/badge/PyTorch-2.x-EE4C2C.svg)](https://pytorch.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-Official open-source implementation of the IEEE TPAMI paper:
+Official repository for **"AURA-TTA: Decoupled Evidential Routing and Mass-Gated Adaptation for Open-World Multimodal Streams"**.
 
-> **AURA-TTA: Reliability-Coupled Closed-Loop Test-Time Adaptation for Open-World Multimodal Streams**
-
-AURA-TTA is a training-free, zero-backpropagation test-time adaptation (TTA) framework for Vision-Language Models (CLIP, SigLIP) deployed on non-stationary open-world multimodal streams experiencing four coupled hazards simultaneously: **asynchronous multimodal degradation**, **non-i.i.d. label skew**, **open-set OOD contamination**, and **confidence calibration collapse**.
-
-<p align="center">
-  <img src="assets/fig1_architecture.png" alt="AURA-TTA Architecture Overview" width="100%">
-</p>
+> **TL;DR:** Deployed vision-language models (VLMs) lose both accuracy and calibration under coupled open-world shifts (label skew, OOD contamination, and corrupted captions). **AURA-TTA** is a training-free, vision-anchored streaming adapter that combines decoupled evidential reliability routing, $L$-step log-Sinkhorn KL-UOT over cone-separated visual prototypes, and an open-loop feedforward conflict gate—achieving **93.85% Acc / 0.96% ECE** on SigLIP ImageNet-R and **86.86% Acc / 3.35% ECE** on CLIP ImageNet-R at **0.76 ms/image** adapter overhead without backpropagation or per-dataset retuning.
 
 ---
 
-## Key Highlights
+## News
+- **[2026-12]** Released updated documentation, frozen configuration (`configs/default.yaml`), dataset preparation guide (`data/DATA_PREP.md`), and publication-grade architecture/result visualizations aligned with the latest manuscript.
 
-- **Single-Signal Closed-Loop Architecture**: A unified visual reliability estimate $\alpha_i^{(v)}$ couples four lightweight modules in a single forward pass:
-  1. **Evidential Routing**: Dirichlet evidence-based modality fusion with temperature-calibrated cross-modal Jensen-Shannon divergence (`aux_js_scale = 0.75`).
-  2. **Reliability-Coupled Unbalanced Optimal Transport (RC-UOT)**: Single-parameter reference-measure coupling ($\eta_a = 0.30$, $\omega_{\min} = 1.00$, $L = 10$ Sinkhorn steps, FIFO window $W = 128$) that suppresses high-conflict OOD leakage by **$7.6\times$** in the hardest decile ($D_1$).
-  3. **Mass-Gated Anchor Shrinkage**: Adaptive logit shrinkage toward frozen zero-shot anchors ($\gamma_{\max} = 0.55$) preserving calibration under distribution shift.
-  4. **Smooth Internal Conflict Gate**: Automatically reverts to exact Zero-Shot inference on clean streams (zero accuracy/calibration harm) while activating full adaptation under multimodal shift.
-- **Strong Multi-Hazard & External Validity**:
-  - Outperforms the strongest baseline (StatA) by **+4.61% mean $\mathrm{HV}_3$** across multi-hazard CLIP and SigLIP suites under a single frozen seed-42 configuration.
-  - Transfers zero-shot across CNN/large backbones (CLIP-RN50, CLIP-ViT-L/14) and real BLIP-base captions without hyperparameter retuning.
-  - Runs at **0.265 ms/image** (batch-32 post-warmup) with **+3.7 MB** peak VRAM overhead.
+---
+
+## Motivation & Problem Overview
+
+<p align="center">
+  <img src="assets/teaser.png" width="95%" alt="AURA-TTA Motivation and Open-World Failure Modes"/>
+</p>
+
+Under coupled non-stationary streams (`Dir(0.3)` class-prior skew + `25%` OOD inputs + `35%` caption mismatch):
+- **Gradient-based TTA** amplifies early pseudo-label errors into drift;
+- **Training-free caches** admit misrouted captions and OOD samples into class prototypes;
+- **Balanced OT** enforces uniform marginals that force OOD samples onto known classes.
+
+---
+
+## Method Architecture
+
+<p align="center">
+  <img src="assets/framework.png" width="98%" alt="AURA-TTA End-to-End Architecture"/>
+</p>
+
+**Key Components:**
+1. **Decoupled Evidential Routing (Stage I):** Estimates visual reliability $\alpha_i^{(v)}$ strictly from frozen visual embeddings and cone-separated visual prototypes ($\partial \alpha_i^{(v)}/\partial \mathbf{u}_i = 0$), blocking hallucinated captions from corrupting visual memory.
+2. **Reliability-Weighted KL-UOT Guard (Stage II):** Solves $L=10$ log-Sinkhorn iterations over a FIFO buffer ($W=128$) with reliability-weighted source marginals ($\eta_a = 0.30$), shedding OOD mass while protecting visual EMA updates ($\rho_p = 0.92$).
+3. **Mass-Gated Anchor Shrinkage & Feedforward Conflict Gate (Stage III):** Shrinks transport residuals toward frozen VLM anchors without per-backbone step tuning, while an open-loop conflict gate ($g_{\mathrm{aux},t}, g_{\mathrm{reg},t}$) restores exact zero-shot predictions on clean streams ($\bar{g}_{\mathrm{reg}} \le 0.013$).
+
+---
+
+## Main Quantitative Highlights
+
+<p align="center">
+  <img src="assets/results_pareto.png" width="92%" alt="Accuracy-ECE Pareto Frontier and Reliability Diagrams"/>
+</p>
+
+| Benchmark (10-Seed Shifted Streams) | Backbone | Best Multimodal Baseline (Acc / ECE) | **AURA-TTA (Default)** (Acc / ECE / H-Score) |
+| :--- | :--- | :---: | :---: |
+| **ImageNet-R Coupled** (`Dir(0.3)+25%OOD+35%Txt`) | CLIP ViT-B/16 | `TDA-ZScore` (83.69% / 11.18%) · `StatA` (83.36% / 2.50%) | **86.86%** / 3.35% / 80.32% |
+| **ImageNet-R Coupled** (`Dir(0.3)+25%OOD+35%Txt`) | SigLIP ViT-B/16 | `StatA` (93.64% / 5.62%) · `AdaODD` (84.25% / 4.00%) | **93.85%** / **0.96%** / **87.43%** |
+| **Oxford-Pets Asym+Open** (`35%` caption mismatch) | CLIP ViT-B/16 | `StatA-ZScore` (80.40% / 4.73%) | **84.61%** / 3.77% / **74.13%** |
+| **ImageNetV2-C (1,000-Class)** | CLIP ViT-B/16 | `StatA` (67.92% / 6.72%) | **69.73%** / **4.60%** / **69.48%** |
+| **Native UPMC Food-101** (`35%` title mismatch) | CLIP ViT-B/16 | `StatA` (76.82% / 2.34%) | **77.89%** / 2.87% / 78.17% |
+
+<p align="center">
+  <img src="assets/qualitative_cases.png" width="95%" alt="Qualitative Open-World Routing and OOD Rejection Cases"/>
+</p>
 
 ---
 
@@ -34,116 +66,60 @@ AURA-TTA is a training-free, zero-backpropagation test-time adaptation (TTA) fra
 
 ```text
 AURA-TTA/
-├── aura_tta/                  # Core library
-│   ├── data/
-│   │   └── streams.py         # Non-stationary Dir(alpha) + OOD + multimodal noise stream builder
-│   ├── methods/
-│   │   ├── aura.py            # AURA-TTA (Evidential Routing, RC-UOT, Anchor Shrinkage, Conflict Gate)
-│   │   └── baselines.py       # 11 TTA baselines (TDA, BCA, StatA, Bal-OT, Sel-TTA, ROSITA, etc.)
-│   ├── models/
-│   │   └── vlm_wrapper.py     # Unified OpenCLIP / SigLIP feature & prototype wrapper
-│   └── metrics.py             # Acc, ECE, AUROC, H-Score, HV3, Brier, NLL, tail-safety metrics
-├── scripts/
-│   ├── run_benchmark.py       # Single-suite multi-method benchmark runner
-│   ├── run_core4_eval.py      # Reproducible 10-seed Core-4 multi-hazard evaluation suite
-│   └── palette.py             # Okabe-Ito colorblind-safe plotting palette
+├── README.md
+├── assets/                     # Paper figures exported at 300 DPI
+│   ├── teaser.png
+│   ├── framework.png
+│   ├── results_pareto.png
+│   └── qualitative_cases.png
 ├── configs/
-│   └── aura_frozen_seed42.yaml # Frozen default hyperparameters (zero test-set retuning)
-├── assets/
-│   └── fig1_architecture.png  # Architecture diagram (Fig. 1)
-├── requirements.txt
-├── LICENSE
-└── .gitignore
+│   └── default.yaml            # Frozen Table 2 hyperparameters (calibrated once on CIFAR-100-C seed 42)
+├── data/
+│   └── DATA_PREP.md            # Official dataset links, directory layout, and 10-seed split protocol
+├── aura_tta/                   # Core training-free streaming adapter (Stage I-III + Conflict Gate)
+├── baselines/                  # Unified frozen-feature wrappers for TTA baselines
+└── scripts/                    # Reproduction scripts for Core-4, 1K-class, Video, and UPMC Food-101
 ```
-
----
-
-## Installation
-
-```bash
-git clone https://github.com/<YOUR_GITHUB_USERNAME>/AURA-TTA.git
-cd AURA-TTA
-pip install -r requirements.txt
-```
-
-> **Note**: Pretrained VLM weights (e.g., `ViT-B-16-quickgelu`, `ViT-SO400M-14-SigLIP`, `RN50`, `ViT-L-14`) are automatically downloaded via `open_clip_torch` into `--cache_dir` on first run. Datasets (`ImageNet-R`, `CIFAR-100-C`, `Oxford-Pets`, etc.) should be placed under `--data_root`.
 
 ---
 
 ## Quick Start
 
-### 1. Run a Single Benchmark Suite
-
-Evaluate AURA-TTA (Default Gated) and baselines on `ImageNet-R` under the coupled multi-hazard stream (`Dir(0.3) + 25% OOD + 35% Text Noise`):
-
+### 1. Installation
 ```bash
-python scripts/run_benchmark.py \
-  --dataset imagenet_r \
-  --model ViT-B-16-quickgelu \
-  --pretrained openai \
-  --config configs/aura_frozen_seed42.yaml \
-  --data_root ./data \
-  --cache_dir ./cache \
-  --output_dir ./results \
-  --seeds 42 123 2026 777 999 101 202 303 404 505
+git clone https://github.com/yuangang910-crypto/AURA-TTA.git
+cd AURA-TTA
+conda create -n aura_tta python=3.10 -y
+conda activate aura_tta
+pip install torch torchvision open_clip_torch timm scipy scikit-learn pyyaml tqdm
 ```
 
-Pass `--static_mode` to disable the Smooth Internal Conflict Gate and isolate always-on shift dynamics.
+### 2. Data & Frozen Feature Preparation
+Follow [`data/DATA_PREP.md`](data/DATA_PREP.md) to download the public benchmarks (ImageNet-R, CIFAR-100-C, Oxford-Pets, ImageNetV2/-C, UCF101-10, HMDB51, UPMC Food-101) and extract cached CLIP / SigLIP embeddings.
 
-### 2. Reproduce the 10-Seed Core-4 Multi-Hazard Suite
-
+### 3. Run Streaming Adaptation
 ```bash
-python scripts/run_core4_eval.py \
-  --suites imr_clip imr_siglip cifar100_mixed oxford_pets \
-  --config configs/aura_frozen_seed42.yaml \
-  --data_root ./data \
-  --cache_dir ./cache \
-  --output_dir ./results/core4
+# Default frozen configuration (Table 2, transferred unchanged across all benchmarks & backbones)
+python run_stream.py --config configs/default.yaml --dataset imagenet_r --backbone clip_vit_b16 --seeds 0-9
+python run_stream.py --config configs/default.yaml --dataset imagenet_r --backbone siglip_vit_b16 --seeds 0-9
+python run_stream.py --config configs/default.yaml --dataset upmc_food101 --caption_noise 0.35 --seeds 0-9
 ```
-
----
-
-## Frozen Default Configuration
-
-All results in the paper use a **single frozen configuration** ([configs/aura_frozen_seed42.yaml](configs/aura_frozen_seed42.yaml)) selected once on a seed-42 pilot stream and held constant across all datasets, backbones, and shift regimes:
-
-| Parameter | Value | Role |
-| :--- | :---: | :--- |
-| `use_calibrated_aux_js` / `aux_js_scale` | `true` / `0.75` | Temperature-calibrated cross-modal JS routing |
-| `rc_eta_a` / `rc_omega_min` | `0.30` / `1.00` | Single-parameter RC-UOT reference-measure coupling |
-| `sinkhorn_iters` ($L$) | `10` | Unbalanced Sinkhorn iterations (certified $L_{\text{pred}} \le 9.1$) |
-| `buffer_size` ($W$) | `128` | FIFO sliding adaptation buffer |
-| `enable_prior` ($\lambda_\pi$) | `false` (`0.0`) | Prior-Off default for non-stationary streams |
-| `gamma_max` ($\gamma_{\max}$) | `0.55` | Upper bound for mass-gated anchor shrinkage |
-| `enable_soft_gate` | `true` | Smooth Internal Conflict Gate (Gated default) |
-
----
-
-## Summary of Main Results (10-Seed Mean)
-
-| Benchmark Suite | Vis-ZS ($\mathrm{HV}_3$) | StatA ($\mathrm{HV}_3$) | **AURA-TTA Gated ($\mathrm{HV}_3$)** | Gain vs. StatA |
-| :--- | :---: | :---: | :---: | :---: |
-| ImageNet-R Coupled (CLIP ViT-B/16) | 52.73 | 64.31 | **64.86** | +0.55 |
-| ImageNet-R Coupled (SigLIP SO400M) | 69.51 | 77.26 | **79.74** | +2.48 |
-| CIFAR-100-C Mixed (CLIP ViT-B/16) | 19.20 | 18.96 | **19.78** | +0.82 |
-| Oxford-Pets Asym+Open (CLIP ViT-B/16) | 41.85 | 47.19 | **61.82** | +14.63 |
-| **Core-4 Mean** | 45.82 | 51.94 | **56.55** | **+4.61** |
 
 ---
 
 ## Citation
 
-If you find this repository useful for your research, please cite:
+If you find this work useful in your research, please consider citing:
 
 ```bibtex
-@article{aura_tta_tpami,
-  title   = {AURA-TTA: Reliability-Coupled Closed-Loop Test-Time Adaptation for Open-World Multimodal Streams},
-  author  = {Anonymous Authors},
+@article{zhao2026auratta,
+  title   = {AURA-TTA: Decoupled Evidential Routing and Mass-Gated Adaptation for Open-World Multimodal Streams},
+  author  = {Zhao, Fangyuan and Huang, Yawen and Cai, Ziyun and Zhang, Tengfei and Jing, Xiao-Yuan and Wu, Xian and Shao, Ling},
   journal = {IEEE Transactions on Pattern Analysis and Machine Intelligence (TPAMI)},
-  year    = {2027}
+  year    = {2026}
 }
 ```
 
-## License
+## Acknowledgements
 
-This project is released under the [MIT License](LICENSE).
+Our benchmark pipeline builds upon open-source VLM and TTA implementations including [OpenCLIP](https://github.com/mlfoundations/open_clip), [TDA](https://github.com/kdiAAA/TDA), and [StatA](https://github.com/MaxZanella/StatA). We thank the authors for making their code and pretrained weights publicly available.
